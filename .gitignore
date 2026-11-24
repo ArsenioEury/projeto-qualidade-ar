@@ -1,0 +1,13 @@
+# Executável do projeto
+gestor_ar
+*.exe
+*.out
+
+# Ficheiros objeto gerados pelo compilador
+*.o
+
+# Pastas de IDE
+.vscode/
+.idea/
+*.swp
+*.swo
