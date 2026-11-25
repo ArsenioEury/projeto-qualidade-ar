@@ -1,26 +1,26 @@
 =================================================================
        RELATÓRIO DE ANÁLISE DE QUALIDADE DO AR — CO(GT)
 =================================================================
-  Gerado em : 24/11/2026 15:22:24
+  Gerado em : 25/11/2026 00:51:39
   Ficheiro  : AirQualityUCI.csv
 -----------------------------------------------------------------
 
 RESUMO DOS DADOS
-  Total de registos analisados : 9471
-  Registos com CO válido       : 7788
+  Total de registos analisados : 9357
+  Registos com CO válido       : 7674
   Registos com CO inválido (-200): 1683
 
 ESTATÍSTICAS DE CO (mg/m³)
-  Média               :     2.1212
+  Média               :     2.1527
   Mediana              :     1.8000
   Moda                 :     1.0000
-  Desvio Padrão       :     1.4656
-  Mínimo              :     0.0000
+  Desvio Padrão       :     1.4533
+  Mínimo              :     0.1000
   Máximo              :    11.9000
 
 ANOMALIAS (outliers — regra dos 2σ)
-  Limite inferior : -0.8099 mg/m³
-  Limite superior : 5.0524 mg/m³
+  Limite inferior : -0.7538 mg/m³
+  Limite superior : 5.0593 mg/m³
 
   Data          Hora         CO (mg/m³)  Classificação
   ------------  ----------  ------------  -------------
