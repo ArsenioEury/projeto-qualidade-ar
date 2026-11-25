@@ -7,7 +7,11 @@
  *   - Separador decimal europeu: ',' substituído por '.' antes de sscanf
  *   - Primeira linha é o cabeçalho — ignorada
  *   - Linhas com menos de 15 campos são descartadas
+ *   - Linhas em que data ou hora estejam vazias são descartadas
+ *     (ex.: as 114 linhas finais do dataset que contêm apenas ';;;...')
  *   - Duas colunas vazias no final de cada linha são ignoradas
+ *   - Valores -200 (sensor com falha) são preservados na struct mas
+ *     excluídos de todos os cálculos estatísticos (ver estatistica.c)
  *
  * Exportação de relatório de anomalias para ficheiro .txt.
  */
@@ -108,11 +112,18 @@ int carregar_csv(const char *caminho, ColecaoLeituras *col) {
         Leitura l;
         memset(&l, 0, sizeof(Leitura));
 
-        /* Campo 0: Data */
+        /* Campo 0: Data — rejeitar linhas sem data válida.
+         * As 114 linhas vazias do fim do dataset têm tokens[0] == "".
+         * Uma data válida tem pelo menos 8 caracteres (DD/MM/AA). */
+        if (tokens[0] == NULL || strlen(tokens[0]) < 8) continue;
+
+        /* Campo 1: Hora — rejeitar linhas sem hora válida.
+         * Uma hora válida tem pelo menos 7 caracteres (H.MM.SS). */
+        if (tokens[1] == NULL || strlen(tokens[1]) < 7) continue;
+
         strncpy(l.data, tokens[0], TAM_DATA - 1);
         l.data[TAM_DATA - 1] = '\0';
 
-        /* Campo 1: Hora */
         strncpy(l.hora, tokens[1], TAM_HORA - 1);
         l.hora[TAM_HORA - 1] = '\0';
 

@@ -214,7 +214,7 @@ int calcular_estatisticas(const ColecaoLeituras *col, EstatisticasCO *stats) {
 
 /* =========================================================================
  * listar_anomalias
- * Regra: outlier se CO < (média - 2σ) ou CO > (média + 2σ)
+ * Regra: outlier se CO < (media - 2*sigma) ou CO > (media + 2*sigma)
  * ========================================================================= */
 int listar_anomalias(const ColecaoLeituras *col, const EstatisticasCO *stats) {
     if (col == NULL || stats == NULL) return -1;
@@ -223,10 +223,10 @@ int listar_anomalias(const ColecaoLeituras *col, const EstatisticasCO *stats) {
     double limite_sup = stats->media + 2.0 * stats->desvio_padrao;
     int    n_anomalias = 0;
 
-    printf("\n  Limite inferior : %.4f mg/m³\n", limite_inf);
-    printf("  Limite superior : %.4f mg/m³\n\n", limite_sup);
+    printf("\n  Limite inferior : %.4f mg/m3\n", limite_inf);
+    printf("  Limite superior : %.4f mg/m3\n\n", limite_sup);
     printf("  %-12s  %-10s  %12s  %s\n",
-           "Data", "Hora", "CO (mg/m³)", "Classificação");
+           "Data", "Hora", "CO (mg/m3)", "Classificacao");
     printf("  %-12s  %-10s  %12s  %s\n",
            "------------", "----------", "------------", "-------------");
 
@@ -239,8 +239,7 @@ int listar_anomalias(const ColecaoLeituras *col, const EstatisticasCO *stats) {
         if (l->co_gt < limite_inf || l->co_gt > limite_sup) {
             printf("  %-12s  %-10s  %12.4f  %s\n",
                    l->data, l->hora, l->co_gt,
-                   nivel_para_string(l->nivel));
-            n_anomalias++;
+                   nivel_para_string(l->nivel));            n_anomalias++;
         }
     }
 

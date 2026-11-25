@@ -100,7 +100,7 @@ const char *nivel_para_string(NivelPoluicao nivel) {
         case POLUICAO_MODERADA:   return "Moderada";
         case POLUICAO_ELEVADA:    return "Elevada";
         case POLUICAO_MUITO_ALTA: return "Muito Alta";
-        case POLUICAO_INVALIDA:   return "Inválida (-200)";
+        case POLUICAO_INVALIDA:   return "Invalida (-200)";
         default:                  return "Desconhecida";
     }
 }

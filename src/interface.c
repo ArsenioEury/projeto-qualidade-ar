@@ -150,7 +150,7 @@ int mostrar_menu_principal(void) {
 void menu_carregar_dataset(ColecaoLeituras *col) {
     limpar_ecra();
     mostrar_cabecalho();
-    printf("  OPCAO 1 — CARREGAR DATASET\n");
+    printf("  OPCAO 1 -- CARREGAR DATASET\n");
     imprimir_sublinha();
 
     /* Se já houver dados, perguntar se o utilizador quer recarregar */
@@ -216,7 +216,7 @@ void menu_mostrar_estatisticas(const ColecaoLeituras *col,
                                EstatisticasCO        *stats) {
     limpar_ecra();
     mostrar_cabecalho();
-    printf("  OPCAO 2 — ESTATISTICAS GERAIS DE CO\n");
+    printf("  OPCAO 2 -- ESTATISTICAS GERAIS DE CO\n");
     imprimir_sublinha();
 
     if (col->tamanho == 0) {
@@ -271,7 +271,7 @@ void menu_listar_anomalias(const ColecaoLeituras *col,
                            const EstatisticasCO  *stats) {
     limpar_ecra();
     mostrar_cabecalho();
-    printf("  OPCAO 3 — ANOMALIAS DE CO (OUTLIERS)\n");
+    printf("  OPCAO 3 -- ANOMALIAS DE CO (OUTLIERS)\n");
     imprimir_sublinha();
 
     if (col->tamanho == 0) {
@@ -288,7 +288,7 @@ void menu_listar_anomalias(const ColecaoLeituras *col,
         return;
     }
 
-    printf("  Criterio: CO fora do intervalo [media ± 2 × desvio_padrao]\n");
+    printf("  Criterio: CO fora do intervalo [media +/- 2 x desvio_padrao]\n");
     printf("  Media: %.4f | Desvio Padrao: %.4f\n\n",
            stats->media, stats->desvio_padrao);
 
@@ -310,7 +310,7 @@ void menu_exportar_relatorio(const ColecaoLeituras *col,
                              const EstatisticasCO  *stats) {
     limpar_ecra();
     mostrar_cabecalho();
-    printf("  OPCAO 4 — EXPORTAR RELATORIO DE ANOMALIAS\n");
+    printf("  OPCAO 4 -- EXPORTAR RELATORIO DE ANOMALIAS\n");
     imprimir_sublinha();
 
     if (col->tamanho == 0) {
@@ -344,7 +344,7 @@ void menu_exportar_relatorio(const ColecaoLeituras *col,
 void menu_adicionar_leitura(ColecaoLeituras *col) {
     limpar_ecra();
     mostrar_cabecalho();
-    printf("  OPCAO 5 — ADICIONAR NOVA LEITURA MANUAL\n");
+    printf("  OPCAO 5 -- ADICIONAR NOVA LEITURA MANUAL\n");
     imprimir_sublinha();
     printf("  Preencha os campos seguintes. Para sensores, use -200 se nao\n");
     printf("  tiver o valor (medição em falta).\n\n");

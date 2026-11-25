@@ -20,10 +20,24 @@
 #include <stdio.h>
 #include <stdlib.h>
 
+/* Suporte a UTF-8 no terminal Windows.
+ * SetConsoleOutputCP(CP_UTF8) configura a página de código da saída para
+ * UTF-8 (65001), eliminando caracteres corrompidos como 'ÃÇô'.
+ * SetConsoleCP(CP_UTF8) faz o mesmo para a entrada (scanf/fgets). */
+#ifdef _WIN32
+#  include <windows.h>
+#endif
+
 /* =========================================================================
  * Função principal
  * ========================================================================= */
 int main(void) {
+
+#ifdef _WIN32
+    /* Activar UTF-8 na consola Windows antes de qualquer output */
+    SetConsoleOutputCP(CP_UTF8);
+    SetConsoleCP(CP_UTF8);
+#endif
 
     /* ---- Inicializar a colecção dinâmica de leituras ---- */
     ColecaoLeituras col;
