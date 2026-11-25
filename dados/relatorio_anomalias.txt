@@ -6,7 +6,7 @@
 -----------------------------------------------------------------
 
 RESUMO DOS DADOS
-  Total de registos analisados : 9357
+  Total de registos analisados : 9357 
   Registos com CO válido       : 7674
   Registos com CO inválido (-200): 1683
 
