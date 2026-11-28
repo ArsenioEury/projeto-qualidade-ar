@@ -2,10 +2,12 @@
  * @file   estatistica.c
  * @brief  Implementação do Módulo de Estatística.
  *
- * Cálculos sobre os valores de CO(GT) válidos (≠ VALOR_INVALIDO):
+ * Cálculos sobre os valores válidos (> VALOR_INVALIDO) do sensor escolhido:
  *   - Média aritmética
  *   - Mediana (via ordenação de cópia)
  *   - Moda   (arredondamento a 1 casa decimal)
+ *   - Moda inteira (arredondamento ao inteiro mais próximo)
+ *   - Moda do estado de poluição (Seguro, Alerta, Perigo)
  *   - Desvio padrão amostral
  *   - Mínimo e Máximo
  *   - Deteção de outliers (regra de 2 desvios padrão)
@@ -21,7 +23,7 @@
 #include <math.h>
 
 /* =========================================================================
- * Função auxiliar (interna): comparar doubles para qsort
+ * Funções auxiliares (internas): comparadores para qsort
  * ========================================================================= */
 static int comparar_double(const void *a, const void *b) {
     double da = *(const double *) a;
@@ -29,6 +31,37 @@ static int comparar_double(const void *a, const void *b) {
     if (da < db) return -1;
     if (da > db) return  1;
     return 0;
+}
+
+static int comparar_int(const void *a, const void *b) {
+    int ia = *(const int *) a;
+    int ib = *(const int *) b;
+    if (ia < ib) return -1;
+    if (ia > ib) return  1;
+    return 0;
+}
+
+/* =========================================================================
+ * sensor_para_string / obter_valor_sensor
+ * ========================================================================= */
+const char *sensor_para_string(TipoSensor sensor) {
+    switch (sensor) {
+        case SENSOR_TEMPERATURA: return "Temperatura (C)";
+        case SENSOR_CO:          return "CO (mg/m3)";
+        case SENSOR_NOX:         return "NOx (ppb)";
+        default:                 return "Sensor Desconhecido";
+    }
+}
+
+double obter_valor_sensor(const RegistoAr *registo, TipoSensor sensor) {
+    if (registo == NULL) return VALOR_INVALIDO;
+
+    switch (sensor) {
+        case SENSOR_TEMPERATURA: return registo->temperatura;
+        case SENSOR_CO:          return registo->co_gt;
+        case SENSOR_NOX:         return registo->nox_gt;
+        default:                 return VALOR_INVALIDO;
+    }
 }
 
 /* =========================================================================
@@ -117,6 +150,86 @@ double calcular_moda(const double *valores, size_t n) {
 }
 
 /* =========================================================================
+ * calcular_moda_inteira
+ * Arredonda cada valor ao inteiro mais próximo, ordena uma cópia e
+ * encontra o inteiro mais frequente em O(n log n).
+ * ========================================================================= */
+int calcular_moda_inteira(const double *valores, size_t n) {
+    if (valores == NULL || n == 0) return 0;
+
+    int *arred = (int *) malloc(n * sizeof(int));
+    if (arred == NULL) {
+        fprintf(stderr, "[ERRO] Memória insuficiente para calcular moda inteira.\n");
+        return 0;
+    }
+
+    for (size_t i = 0; i < n; i++) {
+        arred[i] = (int) lround(valores[i]);
+    }
+
+    qsort(arred, n, sizeof(int), comparar_int);
+
+    int    moda_inteira = arred[0];
+    size_t max_contagem = 1;
+    size_t contagem     = 1;
+
+    for (size_t i = 1; i < n; i++) {
+        if (arred[i] == arred[i - 1]) {
+            contagem++;
+        } else {
+            if (contagem > max_contagem) {
+                max_contagem = contagem;
+                moda_inteira = arred[i - 1];
+            }
+            contagem = 1;
+        }
+    }
+
+    if (contagem > max_contagem) {
+        moda_inteira = arred[n - 1];
+    }
+
+    free(arred);
+    return moda_inteira;
+}
+
+/* =========================================================================
+ * calcular_moda_estado
+ * Determina o estado de poluição mais frequente (Seguro, Alerta ou Perigo).
+ * ========================================================================= */
+EstadoPoluicao calcular_moda_estado(const ColecaoRegistos *colecao) {
+    if (colecao == NULL || colecao->tamanho == 0) return ESTADO_INVALIDO;
+
+    size_t contagem[3] = {0, 0, 0}; /* Seguro, Alerta, Perigo */
+
+    for (size_t i = 0; i < colecao->tamanho; i++) {
+        EstadoPoluicao est = colecao->dados[i].estado;
+        if (est == ESTADO_SEGURO || est == ESTADO_ALERTA || est == ESTADO_PERIGO) {
+            contagem[est]++;
+        }
+    }
+
+    if (contagem[ESTADO_SEGURO] == 0 &&
+        contagem[ESTADO_ALERTA] == 0 &&
+        contagem[ESTADO_PERIGO] == 0) {
+        return ESTADO_INVALIDO;
+    }
+
+    EstadoPoluicao moda_est = ESTADO_SEGURO;
+    size_t max_c = contagem[ESTADO_SEGURO];
+
+    if (contagem[ESTADO_ALERTA] > max_c) {
+        max_c    = contagem[ESTADO_ALERTA];
+        moda_est = ESTADO_ALERTA;
+    }
+    if (contagem[ESTADO_PERIGO] > max_c) {
+        moda_est = ESTADO_PERIGO;
+    }
+
+    return moda_est;
+}
+
+/* =========================================================================
  * calcular_desvio_padrao
  * Desvio padrão amostral: divisão por (n-1) — estimativa não enviesada.
  * ========================================================================= */
@@ -167,79 +280,91 @@ double calcular_maximo(const double *valores, size_t n) {
 
 /* =========================================================================
  * calcular_estatisticas
- * Função de alto nível: extrai CO válidos e calcula tudo.
+ * Função de alto nível: extrai valores válidos do sensor e calcula tudo.
  * ========================================================================= */
-int calcular_estatisticas(const ColecaoLeituras *col, EstatisticasCO *stats) {
-    if (col == NULL || stats == NULL) return -1;
+int calcular_estatisticas(const ColecaoRegistos *colecao,
+                          TipoSensor             sensor,
+                          EstatisticasSensor    *stats) {
+    if (colecao == NULL || stats == NULL) return -1;
 
-    /* Contar quantos registos têm CO válido */
+    /* Contar quantos registos têm valor válido para o sensor */
     size_t n_validos = 0;
-    for (size_t i = 0; i < col->tamanho; i++) {
-        if (col->dados[i].co_gt > VALOR_INVALIDO) {
+    for (size_t i = 0; i < colecao->tamanho; i++) {
+        if (obter_valor_sensor(&colecao->dados[i], sensor) > VALOR_INVALIDO) {
             n_validos++;
         }
     }
 
     if (n_validos == 0) {
-        fprintf(stderr, "[AVISO] Nenhum valor válido de CO encontrado.\n");
+        fprintf(stderr, "[AVISO] Nenhum valor valido encontrado para %s.\n",
+                sensor_para_string(sensor));
         return -1;
     }
 
     /* Alocar array temporário apenas com os valores válidos */
-    double *co_validos = (double *) malloc(n_validos * sizeof(double));
-    if (co_validos == NULL) {
-        fprintf(stderr, "[ERRO] Memória insuficiente para estatísticas.\n");
+    double *validos = (double *) malloc(n_validos * sizeof(double));
+    if (validos == NULL) {
+        fprintf(stderr, "[ERRO] Memoria insuficiente para estatisticas.\n");
         return -1;
     }
 
     size_t idx = 0;
-    for (size_t i = 0; i < col->tamanho; i++) {
-        if (col->dados[i].co_gt > VALOR_INVALIDO) {
-            co_validos[idx++] = col->dados[i].co_gt;
+    for (size_t i = 0; i < colecao->tamanho; i++) {
+        double val = obter_valor_sensor(&colecao->dados[i], sensor);
+        if (val > VALOR_INVALIDO) {
+            validos[idx++] = val;
         }
     }
 
     /* Calcular cada estatística */
     stats->n_validos     = n_validos;
-    stats->media         = calcular_media(co_validos, n_validos);
-    stats->mediana       = calcular_mediana(co_validos, n_validos);
-    stats->moda          = calcular_moda(co_validos, n_validos);
-    stats->desvio_padrao = calcular_desvio_padrao(co_validos, n_validos);
-    stats->minimo        = calcular_minimo(co_validos, n_validos);
-    stats->maximo        = calcular_maximo(co_validos, n_validos);
+    stats->media         = calcular_media(validos, n_validos);
+    stats->mediana       = calcular_mediana(validos, n_validos);
+    stats->moda          = calcular_moda(validos, n_validos);
+    stats->moda_inteira  = calcular_moda_inteira(validos, n_validos);
+    stats->moda_estado   = calcular_moda_estado(colecao);
+    stats->desvio_padrao = calcular_desvio_padrao(validos, n_validos);
+    stats->minimo        = calcular_minimo(validos, n_validos);
+    stats->maximo        = calcular_maximo(validos, n_validos);
 
-    free(co_validos);
+    free(validos);
     return 0;
 }
 
 /* =========================================================================
  * listar_anomalias
- * Regra: outlier se CO < (media - 2*sigma) ou CO > (media + 2*sigma)
+ * Regra: outlier se valor < (media - 2*sigma) ou valor > (media + 2*sigma)
  * ========================================================================= */
-int listar_anomalias(const ColecaoLeituras *col, const EstatisticasCO *stats) {
-    if (col == NULL || stats == NULL) return -1;
+int listar_anomalias(const ColecaoRegistos    *colecao,
+                     TipoSensor                sensor,
+                     const EstatisticasSensor *stats) {
+    if (colecao == NULL || stats == NULL) return -1;
 
     double limite_inf = stats->media - 2.0 * stats->desvio_padrao;
     double limite_sup = stats->media + 2.0 * stats->desvio_padrao;
     int    n_anomalias = 0;
+    const char *nome_sensor = sensor_para_string(sensor);
 
-    printf("\n  Limite inferior : %.4f mg/m3\n", limite_inf);
-    printf("  Limite superior : %.4f mg/m3\n\n", limite_sup);
-    printf("  %-12s  %-10s  %12s  %s\n",
-           "Data", "Hora", "CO (mg/m3)", "Classificacao");
-    printf("  %-12s  %-10s  %12s  %s\n",
-           "------------", "----------", "------------", "-------------");
+    printf("\n  Sensor          : %s\n", nome_sensor);
+    printf("  Limite inferior : %.4f\n", limite_inf);
+    printf("  Limite superior : %.4f\n\n", limite_sup);
+    printf("  %-12s  %-10s  %-16s  %s\n",
+           "Data", "Hora", nome_sensor, "Estado (CO)");
+    printf("  %-12s  %-10s  %-16s  %s\n",
+           "------------", "----------", "----------------", "-------------");
 
-    for (size_t i = 0; i < col->tamanho; i++) {
-        const Leitura *l = &col->dados[i];
+    for (size_t i = 0; i < colecao->tamanho; i++) {
+        const RegistoAr *r = &colecao->dados[i];
+        double val = obter_valor_sensor(r, sensor);
 
         /* Ignorar valores inválidos */
-        if (l->co_gt <= VALOR_INVALIDO) continue;
+        if (val <= VALOR_INVALIDO) continue;
 
-        if (l->co_gt < limite_inf || l->co_gt > limite_sup) {
-            printf("  %-12s  %-10s  %12.4f  %s\n",
-                   l->data, l->hora, l->co_gt,
-                   nivel_para_string(l->nivel));            n_anomalias++;
+        if (val < limite_inf || val > limite_sup) {
+            printf("  %-12s  %-10s  %16.4f  %s\n",
+                   r->data, r->hora, val,
+                   estado_para_string(r->estado));
+            n_anomalias++;
         }
     }
 

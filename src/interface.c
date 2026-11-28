@@ -114,6 +114,32 @@ void pausar(void) {
     while ((c = getchar()) != '\n' && c != EOF);
 }
 
+/**
+ * @brief  Sub-menu validado para escolher qual sensor analisar.
+ */
+static TipoSensor escolher_sensor(void) {
+    printf("\n  Escolha o sensor a analisar:\n");
+    printf("    1. Temperatura (C)\n");
+    printf("    2. Monoxido de Carbono - CO (mg/m3)\n");
+    printf("    3. Oxidos de Azoto - NOx (ppb)\n");
+    int escolha = ler_inteiro("  Sensor [1-3]: ", 1, 3);
+    return (TipoSensor) escolha;
+}
+
+/**
+ * @brief  Lê um caminho de ficheiro do utilizador ou usa o padrão se premir ENTER.
+ */
+static void ler_caminho_ficheiro(const char *prompt,
+                                 const char *padrao,
+                                 char       *destino,
+                                 size_t      tamanho) {
+    printf("%s [ENTER para '%s']: ", prompt, padrao);
+    if (ler_linha(destino, tamanho) != 0 || strlen(destino) == 0) {
+        strncpy(destino, padrao, tamanho - 1);
+        destino[tamanho - 1] = '\0';
+    }
+}
+
 /* =========================================================================
  * mostrar_cabecalho
  * ========================================================================= */
@@ -128,13 +154,20 @@ void mostrar_cabecalho(void) {
 /* =========================================================================
  * mostrar_menu_principal
  * ========================================================================= */
-int mostrar_menu_principal(void) {
+int mostrar_menu_principal(const ColecaoRegistos *colecao) {
+    size_t n_reg = (colecao != NULL) ? colecao->tamanho    : 0;
+    size_t cap   = (colecao != NULL) ? colecao->capacidade : 0;
+
     limpar_ecra();
-    mostrar_cabecalho();
+    imprimir_linha();
+    printf("  ANALISE DE DADOS DE QUALIDADE DO AR (Registos: %zu / Cap: %zu)\n",
+           n_reg, cap);
+    imprimir_linha();
+    printf("\n");
     printf("  MENU PRINCIPAL\n");
     imprimir_sublinha();
     printf("  1. Carregar dataset do ficheiro CSV\n");
-    printf("  2. Mostrar estatisticas gerais de CO\n");
+    printf("  2. Mostrar estatisticas gerais\n");
     printf("  3. Detectar e listar anomalias (outliers)\n");
     printf("  4. Exportar relatorio de anomalias\n");
     printf("  5. Adicionar nova leitura manualmente\n");
@@ -147,15 +180,15 @@ int mostrar_menu_principal(void) {
 /* =========================================================================
  * menu_carregar_dataset
  * ========================================================================= */
-void menu_carregar_dataset(ColecaoLeituras *col) {
+void menu_carregar_dataset(ColecaoRegistos *colecao) {
     limpar_ecra();
     mostrar_cabecalho();
     printf("  OPCAO 1 -- CARREGAR DATASET\n");
     imprimir_sublinha();
 
     /* Se já houver dados, perguntar se o utilizador quer recarregar */
-    if (col->tamanho > 0) {
-        printf("  [!] Já existem %zu registos carregados.\n", col->tamanho);
+    if (colecao->tamanho > 0) {
+        printf("  [!] Ja existem %zu registos carregados.\n", colecao->tamanho);
         int resposta = ler_inteiro("  Recarregar e substituir os dados actuais? (1=Sim / 0=Nao): ", 0, 1);
         if (resposta == 0) {
             printf("  Operacao cancelada.\n");
@@ -163,45 +196,48 @@ void menu_carregar_dataset(ColecaoLeituras *col) {
             return;
         }
         /* Destruir dados anteriores e reinicializar */
-        colecao_destruir(col);
-        if (colecao_inicializar(col) != 0) {
+        colecao_destruir(colecao);
+        if (colecao_inicializar(colecao) != 0) {
             printf("  [ERRO] Falha ao reinicializar a coleccao.\n");
             pausar();
             return;
         }
     }
 
-    printf("\n  A carregar '%s'...\n\n", CAMINHO_CSV);
+    char caminho[256];
+    ler_caminho_ficheiro("  Caminho do CSV", CAMINHO_CSV, caminho, sizeof(caminho));
 
-    int resultado = carregar_csv(CAMINHO_CSV, col);
+    printf("\n  A carregar '%s'...\n\n", caminho);
+
+    int resultado = carregar_csv(caminho, colecao);
 
     if (resultado < 0) {
         printf("  [ERRO] Nao foi possivel abrir o ficheiro.\n");
-        printf("  Verifique se '%s' existe no directorio do programa.\n",
-               CAMINHO_CSV);
+        printf("  Verifique se '%s' existe.\n", caminho);
     } else {
         imprimir_sublinha();
         printf("  Registos carregados com sucesso : %d\n", resultado);
-        printf("  Registos totais na coleccao     : %zu\n", col->tamanho);
+        printf("  Registos totais na coleccao     : %zu (Cap: %zu)\n",
+               colecao->tamanho, colecao->capacidade);
         imprimir_sublinha();
 
         /* Apresentar amostra das primeiras 5 leituras */
-        size_t amostra = col->tamanho < 5 ? col->tamanho : 5;
-        printf("\n  Primeiras %zu leituras:\n", amostra);
+        size_t amostra = colecao->tamanho < 5 ? colecao->tamanho : 5;
+        printf("\n  Primeiros %zu registos:\n", amostra);
         printf("  %-12s  %-10s  %10s  %s\n",
-               "Data", "Hora", "CO (mg/m3)", "Nivel");
+               "Data", "Hora", "CO (mg/m3)", "Estado");
         printf("  %-12s  %-10s  %10s  %s\n",
                "------------", "----------", "----------", "----------");
         for (size_t i = 0; i < amostra; i++) {
-            const Leitura *l = &col->dados[i];
-            if (l->co_gt > VALOR_INVALIDO) {
+            const RegistoAr *r = &colecao->dados[i];
+            if (r->co_gt > VALOR_INVALIDO) {
                 printf("  %-12s  %-10s  %10.4f  %s\n",
-                       l->data, l->hora, l->co_gt,
-                       nivel_para_string(l->nivel));
+                       r->data, r->hora, r->co_gt,
+                       estado_para_string(r->estado));
             } else {
                 printf("  %-12s  %-10s  %10s  %s\n",
-                       l->data, l->hora, "INVALIDO",
-                       nivel_para_string(l->nivel));
+                       r->data, r->hora, "INVALIDO",
+                       estado_para_string(r->estado));
             }
         }
     }
@@ -212,54 +248,58 @@ void menu_carregar_dataset(ColecaoLeituras *col) {
 /* =========================================================================
  * menu_mostrar_estatisticas
  * ========================================================================= */
-void menu_mostrar_estatisticas(const ColecaoLeituras *col,
-                               EstatisticasCO        *stats) {
+void menu_mostrar_estatisticas(const ColecaoRegistos *colecao,
+                               EstatisticasSensor    *stats) {
     limpar_ecra();
     mostrar_cabecalho();
-    printf("  OPCAO 2 -- ESTATISTICAS GERAIS DE CO\n");
+    printf("  OPCAO 2 -- ESTATISTICAS GERAIS\n");
     imprimir_sublinha();
 
-    if (col->tamanho == 0) {
+    if (colecao->tamanho == 0) {
         printf("  [!] Nenhum dado carregado. Use a opcao 1 primeiro.\n");
         pausar();
         return;
     }
 
-    printf("  A calcular estatisticas...\n\n");
+    TipoSensor sensor = escolher_sensor();
 
-    if (calcular_estatisticas(col, stats) != 0) {
+    printf("\n  A calcular estatisticas para %s...\n\n",
+           sensor_para_string(sensor));
+
+    if (calcular_estatisticas(colecao, sensor, stats) != 0) {
         printf("  [ERRO] Nao foi possivel calcular as estatisticas.\n");
         pausar();
         return;
     }
 
     imprimir_sublinha();
-    printf("  RESULTADOS PARA CO(GT) [mg/m3]\n");
+    printf("  RESULTADOS PARA %s\n", sensor_para_string(sensor));
     imprimir_sublinha();
-    printf("  %-22s : %10.4f\n", "Media",         stats->media);
-    printf("  %-22s : %10.4f\n", "Mediana",        stats->mediana);
-    printf("  %-22s : %10.4f\n", "Moda",           stats->moda);
-    printf("  %-22s : %10.4f\n", "Desvio Padrao",  stats->desvio_padrao);
-    printf("  %-22s : %10.4f\n", "Minimo",         stats->minimo);
-    printf("  %-22s : %10.4f\n", "Maximo",         stats->maximo);
+    printf("  %-24s : %10.4f\n", "Media",                 stats->media);
+    printf("  %-24s : %10.4f\n", "Mediana",               stats->mediana);
+    printf("  %-24s : %10.4f\n", "Moda (1 casa decimal)", stats->moda);
+    printf("  %-24s : %10d\n",   "Moda Inteira",          stats->moda_inteira);
+    printf("  %-24s : %s\n",     "Moda Estado Poluicao",  estado_para_string(stats->moda_estado));
+    printf("  %-24s : %10.4f\n", "Desvio Padrao",         stats->desvio_padrao);
+    printf("  %-24s : %10.4f\n", "Minimo",                stats->minimo);
+    printf("  %-24s : %10.4f\n", "Maximo",                stats->maximo);
     imprimir_sublinha();
-    printf("  Registos totais     : %zu\n", col->tamanho);
+    printf("  Registos totais     : %zu\n", colecao->tamanho);
     printf("  Registos validos    : %zu\n", stats->n_validos);
-    printf("  Registos invalidos  : %zu\n", col->tamanho - stats->n_validos);
+    printf("  Registos invalidos  : %zu\n", colecao->tamanho - stats->n_validos);
     imprimir_sublinha();
 
-    /* Distribuição por nível de poluição */
-    size_t contagem[5] = {0, 0, 0, 0, 0};
-    for (size_t i = 0; i < col->tamanho; i++) {
-        int nivel = (int) col->dados[i].nivel;
-        if (nivel >= 0 && nivel <= 4) contagem[nivel]++;
+    /* Distribuição por estado de poluição (baseado em CO) */
+    size_t contagem[4] = {0, 0, 0, 0};
+    for (size_t i = 0; i < colecao->tamanho; i++) {
+        int est = (int) colecao->dados[i].estado;
+        if (est >= 0 && est <= 3) contagem[est]++;
     }
-    printf("\n  DISTRIBUICAO POR NIVEL DE POLUICAO:\n");
-    printf("  %-20s : %zu registos\n", nivel_para_string(POLUICAO_BOA),        contagem[POLUICAO_BOA]);
-    printf("  %-20s : %zu registos\n", nivel_para_string(POLUICAO_MODERADA),    contagem[POLUICAO_MODERADA]);
-    printf("  %-20s : %zu registos\n", nivel_para_string(POLUICAO_ELEVADA),     contagem[POLUICAO_ELEVADA]);
-    printf("  %-20s : %zu registos\n", nivel_para_string(POLUICAO_MUITO_ALTA),  contagem[POLUICAO_MUITO_ALTA]);
-    printf("  %-20s : %zu registos\n", nivel_para_string(POLUICAO_INVALIDA),    contagem[POLUICAO_INVALIDA]);
+    printf("\n  DISTRIBUICAO POR ESTADO DE POLUICAO (CO):\n");
+    printf("  %-20s : %zu registos\n", estado_para_string(ESTADO_SEGURO),   contagem[ESTADO_SEGURO]);
+    printf("  %-20s : %zu registos\n", estado_para_string(ESTADO_ALERTA),   contagem[ESTADO_ALERTA]);
+    printf("  %-20s : %zu registos\n", estado_para_string(ESTADO_PERIGO),   contagem[ESTADO_PERIGO]);
+    printf("  %-20s : %zu registos\n", estado_para_string(ESTADO_INVALIDO), contagem[ESTADO_INVALIDO]);
 
     pausar();
 }
@@ -267,32 +307,34 @@ void menu_mostrar_estatisticas(const ColecaoLeituras *col,
 /* =========================================================================
  * menu_listar_anomalias
  * ========================================================================= */
-void menu_listar_anomalias(const ColecaoLeituras *col,
-                           const EstatisticasCO  *stats) {
+void menu_listar_anomalias(const ColecaoRegistos *colecao,
+                           EstatisticasSensor    *stats) {
     limpar_ecra();
     mostrar_cabecalho();
-    printf("  OPCAO 3 -- ANOMALIAS DE CO (OUTLIERS)\n");
+    printf("  OPCAO 3 -- ANOMALIAS (OUTLIERS)\n");
     imprimir_sublinha();
 
-    if (col->tamanho == 0) {
+    if (colecao->tamanho == 0) {
         printf("  [!] Nenhum dado carregado. Use a opcao 1 primeiro.\n");
         pausar();
         return;
     }
 
-    /* Verificar se as estatísticas já foram calculadas */
-    if (stats->n_validos == 0) {
-        printf("  [!] As estatisticas ainda nao foram calculadas.\n");
-        printf("      Por favor, execute a opcao 2 primeiro.\n");
+    TipoSensor sensor = escolher_sensor();
+
+    if (calcular_estatisticas(colecao, sensor, stats) != 0) {
+        printf("  [ERRO] Nao foi possivel calcular as estatisticas para %s.\n",
+               sensor_para_string(sensor));
         pausar();
         return;
     }
 
-    printf("  Criterio: CO fora do intervalo [media +/- 2 x desvio_padrao]\n");
-    printf("  Media: %.4f | Desvio Padrao: %.4f\n\n",
+    printf("\n  Criterio: %s fora do intervalo [media +/- 2 x desvio_padrao]\n",
+           sensor_para_string(sensor));
+    printf("  Media: %.4f | Desvio Padrao: %.4f\n",
            stats->media, stats->desvio_padrao);
 
-    int n = listar_anomalias(col, stats);
+    int n = listar_anomalias(colecao, sensor, stats);
     if (n >= 0) {
         printf("\n");
         imprimir_sublinha();
@@ -306,31 +348,37 @@ void menu_listar_anomalias(const ColecaoLeituras *col,
 /* =========================================================================
  * menu_exportar_relatorio
  * ========================================================================= */
-void menu_exportar_relatorio(const ColecaoLeituras *col,
-                             const EstatisticasCO  *stats) {
+void menu_exportar_relatorio(const ColecaoRegistos *colecao,
+                             EstatisticasSensor    *stats) {
     limpar_ecra();
     mostrar_cabecalho();
     printf("  OPCAO 4 -- EXPORTAR RELATORIO DE ANOMALIAS\n");
     imprimir_sublinha();
 
-    if (col->tamanho == 0) {
+    if (colecao->tamanho == 0) {
         printf("  [!] Nenhum dado carregado. Use a opcao 1 primeiro.\n");
         pausar();
         return;
     }
 
-    if (stats->n_validos == 0) {
-        printf("  [!] As estatisticas ainda nao foram calculadas.\n");
-        printf("      Por favor, execute a opcao 2 primeiro.\n");
+    TipoSensor sensor = escolher_sensor();
+
+    if (calcular_estatisticas(colecao, sensor, stats) != 0) {
+        printf("  [ERRO] Nao foi possivel calcular as estatisticas para %s.\n",
+               sensor_para_string(sensor));
         pausar();
         return;
     }
 
-    printf("  Destino: '%s'\n\n", CAMINHO_RELATORIO);
+    char caminho[256];
+    printf("\n");
+    ler_caminho_ficheiro("  Caminho do relatorio", CAMINHO_RELATORIO, caminho, sizeof(caminho));
 
-    if (exportar_relatorio(CAMINHO_RELATORIO, col, stats) == 0) {
+    printf("\n  A exportar para '%s'...\n\n", caminho);
+
+    if (exportar_relatorio(caminho, colecao, sensor, stats) == 0) {
         printf("  Relatorio exportado com sucesso!\n");
-        printf("  Ficheiro guardado em: %s\n", CAMINHO_RELATORIO);
+        printf("  Ficheiro guardado em: %s\n", caminho);
     } else {
         printf("  [ERRO] Nao foi possivel criar o ficheiro de relatorio.\n");
     }
@@ -341,16 +389,16 @@ void menu_exportar_relatorio(const ColecaoLeituras *col,
 /* =========================================================================
  * menu_adicionar_leitura
  * ========================================================================= */
-void menu_adicionar_leitura(ColecaoLeituras *col) {
+void menu_adicionar_leitura(ColecaoRegistos *colecao) {
     limpar_ecra();
     mostrar_cabecalho();
     printf("  OPCAO 5 -- ADICIONAR NOVA LEITURA MANUAL\n");
     imprimir_sublinha();
     printf("  Preencha os campos seguintes. Para sensores, use -200 se nao\n");
-    printf("  tiver o valor (medição em falta).\n\n");
+    printf("  tiver o valor (medicao em falta).\n\n");
 
-    Leitura l;
-    memset(&l, 0, sizeof(Leitura));
+    RegistoAr r;
+    memset(&r, 0, sizeof(RegistoAr));
 
     /* ---- Data ---- */
     char buffer[64];
@@ -359,8 +407,8 @@ void menu_adicionar_leitura(ColecaoLeituras *col) {
     if (strlen(buffer) == 0) {
         strcpy(buffer, "00/00/0000");
     }
-    strncpy(l.data, buffer, TAM_DATA - 1);
-    l.data[TAM_DATA - 1] = '\0';
+    strncpy(r.data, buffer, TAM_DATA - 1);
+    r.data[TAM_DATA - 1] = '\0';
 
     /* ---- Hora ---- */
     printf("  Hora (HH.MM.SS)   : ");
@@ -368,36 +416,36 @@ void menu_adicionar_leitura(ColecaoLeituras *col) {
     if (strlen(buffer) == 0) {
         strcpy(buffer, "00.00.00");
     }
-    strncpy(l.hora, buffer, TAM_HORA - 1);
-    l.hora[TAM_HORA - 1] = '\0';
+    strncpy(r.hora, buffer, TAM_HORA - 1);
+    r.hora[TAM_HORA - 1] = '\0';
 
     /* ---- Sensores de referência ---- */
-    l.co_gt       = ler_double("  CO(GT)  [mg/m3, -200 se invalido] : ");
-    l.c6h6_gt     = ler_double("  C6H6(GT) [ug/m3]                  : ");
-    l.nox_gt      = ler_double("  NOx(GT) [ppb]                     : ");
-    l.no2_gt      = ler_double("  NO2(GT) [ug/m3]                   : ");
+    r.co_gt       = ler_double("  CO(GT)  [mg/m3, -200 se invalido] : ");
+    r.c6h6_gt     = ler_double("  C6H6(GT) [ug/m3]                  : ");
+    r.nox_gt      = ler_double("  NOx(GT) [ppb]                     : ");
+    r.no2_gt      = ler_double("  NO2(GT) [ug/m3]                   : ");
 
     /* ---- Sensores electroquímicos ---- */
-    l.pt08_s1_co   = ler_inteiro("  PT08.S1 (CO sensor)               : ", -200, 9999);
-    l.pt08_s2_nmhc = ler_inteiro("  PT08.S2 (NMHC sensor)             : ", -200, 9999);
-    l.pt08_s3_nox  = ler_inteiro("  PT08.S3 (NOx sensor)              : ", -200, 9999);
-    l.pt08_s4_no2  = ler_inteiro("  PT08.S4 (NO2 sensor)              : ", -200, 9999);
-    l.pt08_s5_o3   = ler_inteiro("  PT08.S5 (O3 sensor)               : ", -200, 9999);
+    r.pt08_s1_co   = ler_inteiro("  PT08.S1 (CO sensor)               : ", -200, 9999);
+    r.pt08_s2_nmhc = ler_inteiro("  PT08.S2 (NMHC sensor)             : ", -200, 9999);
+    r.pt08_s3_nox  = ler_inteiro("  PT08.S3 (NOx sensor)              : ", -200, 9999);
+    r.pt08_s4_no2  = ler_inteiro("  PT08.S4 (NO2 sensor)              : ", -200, 9999);
+    r.pt08_s5_o3   = ler_inteiro("  PT08.S5 (O3 sensor)               : ", -200, 9999);
 
     /* ---- Variáveis ambientais ---- */
-    l.nmhc_gt      = ler_inteiro("  NMHC(GT) [ug/m3, -200 se invalido]: ", -200, 9999);
-    l.temperatura  = ler_double("  Temperatura [graus C]              : ");
-    l.humidade_rel = ler_double("  Humidade relativa [%]              : ");
-    l.humidade_abs = ler_double("  Humidade absoluta [g/m3]           : ");
+    r.nmhc_gt      = ler_inteiro("  NMHC(GT) [ug/m3, -200 se invalido]: ", -200, 9999);
+    r.temperatura  = ler_double("  Temperatura [graus C]              : ");
+    r.humidade_rel = ler_double("  Humidade relativa [%]              : ");
+    r.humidade_abs = ler_double("  Humidade absoluta [g/m3]           : ");
 
     /* Adicionar à colecção */
-    if (colecao_adicionar(col, l) == 0) {
-        printf("\n  Leitura adicionada com sucesso!\n");
-        printf("  Nivel de poluicao classificado: %s\n",
-               nivel_para_string(col->dados[col->tamanho - 1].nivel));
-        printf("  Total de registos agora: %zu\n", col->tamanho);
+    if (colecao_adicionar(colecao, r) == 0) {
+        printf("\n  Registo adicionado com sucesso!\n");
+        printf("  Estado de poluicao classificado: %s\n",
+               estado_para_string(colecao->dados[colecao->tamanho - 1].estado));
+        printf("  Total de registos agora: %zu\n", colecao->tamanho);
     } else {
-        printf("\n  [ERRO] Nao foi possivel adicionar a leitura (memoria insuficiente).\n");
+        printf("\n  [ERRO] Nao foi possivel adicionar o registo (memoria insuficiente).\n");
     }
 
     pausar();
@@ -407,37 +455,37 @@ void menu_adicionar_leitura(ColecaoLeituras *col) {
  * executar_menu
  * Loop principal: repete até opção 0.
  * ========================================================================= */
-void executar_menu(ColecaoLeituras *col) {
-    EstatisticasCO stats;
-    memset(&stats, 0, sizeof(EstatisticasCO));
+void executar_menu(ColecaoRegistos *colecao) {
+    EstatisticasSensor stats;
+    memset(&stats, 0, sizeof(EstatisticasSensor));
 
     int opcao;
     do {
-        opcao = mostrar_menu_principal();
+        opcao = mostrar_menu_principal(colecao);
 
         switch (opcao) {
             case 1:
-                menu_carregar_dataset(col);
+                menu_carregar_dataset(colecao);
                 /* Invalidar estatísticas anteriores após novo carregamento */
-                memset(&stats, 0, sizeof(EstatisticasCO));
+                memset(&stats, 0, sizeof(EstatisticasSensor));
                 break;
 
             case 2:
-                menu_mostrar_estatisticas(col, &stats);
+                menu_mostrar_estatisticas(colecao, &stats);
                 break;
 
             case 3:
-                menu_listar_anomalias(col, &stats);
+                menu_listar_anomalias(colecao, &stats);
                 break;
 
             case 4:
-                menu_exportar_relatorio(col, &stats);
+                menu_exportar_relatorio(colecao, &stats);
                 break;
 
             case 5:
-                menu_adicionar_leitura(col);
+                menu_adicionar_leitura(colecao);
                 /* Estatísticas invalidadas após adicionar novo registo */
-                memset(&stats, 0, sizeof(EstatisticasCO));
+                memset(&stats, 0, sizeof(EstatisticasSensor));
                 break;
 
             case 0:

@@ -21,8 +21,8 @@
  * Constantes globais
  * ========================================================================= */
 
-/** Capacidade inicial do array dinâmico de leituras. */
-#define CAPACIDADE_INICIAL   16
+/** Capacidade inicial do array dinâmico de registos. */
+#define CAPACIDADE_INICIAL   50
 
 /** Caminho padrão para o ficheiro CSV do dataset. */
 #define CAMINHO_CSV          "dados/AirQualityUCI.csv"
@@ -39,20 +39,19 @@
 
 
 /* =========================================================================
- * Enumeração: NivelPoluicao
+ * Enumeração: EstadoPoluicao
  * Classifica a concentração de CO medida pelo sensor de referência.
  * ========================================================================= */
 typedef enum {
-    POLUICAO_BOA        = 0,  /**< CO < 2.0 mg/m³  — qualidade boa        */
-    POLUICAO_MODERADA   = 1,  /**< 2.0 ≤ CO < 5.0  — qualidade moderada   */
-    POLUICAO_ELEVADA    = 2,  /**< 5.0 ≤ CO < 10.0 — qualidade elevada     */
-    POLUICAO_MUITO_ALTA = 3,  /**< CO ≥ 10.0       — qualidade muito alta  */
-    POLUICAO_INVALIDA   = 4   /**< Medição em falta (CO == -200)            */
-} NivelPoluicao;
+    ESTADO_SEGURO   = 0,  /**< CO < 2.0 mg/m³         — estado seguro   */
+    ESTADO_ALERTA   = 1,  /**< 2.0 <= CO < 5.0 mg/m³  — estado alerta   */
+    ESTADO_PERIGO   = 2,  /**< CO >= 5.0 mg/m³        — estado perigo   */
+    ESTADO_INVALIDO = 3   /**< Medição em falta (CO <= -200)            */
+} EstadoPoluicao;
 
 
 /* =========================================================================
- * Estrutura: Leitura
+ * Estrutura: RegistoAr
  * Representa uma linha do dataset — uma medição horária de um sensor.
  * ========================================================================= */
 typedef struct {
@@ -79,19 +78,19 @@ typedef struct {
     double humidade_abs;     /**< Humidade absoluta [g/m³]                 */
 
     /* --- Classificação derivada --- */
-    NivelPoluicao nivel;     /**< Nível de poluição calculado              */
-} Leitura;
+    EstadoPoluicao estado;   /**< Estado de poluição calculado             */
+} RegistoAr;
 
 
 /* =========================================================================
- * Estrutura: ColecaoLeituras
- * Contentor dinâmico de Leitura — cresce com realloc() conforme necessário.
+ * Estrutura: ColecaoRegistos
+ * Contentor dinâmico de RegistoAr — cresce com realloc() conforme necessário.
  * ========================================================================= */
 typedef struct {
-    Leitura *dados;      /**< Apontador para o array dinâmico de leituras */
-    size_t   tamanho;    /**< Número de leituras actualmente armazenadas   */
-    size_t   capacidade; /**< Capacidade total alocada (slots disponíveis) */
-} ColecaoLeituras;
+    RegistoAr *dados;      /**< Apontador para o array dinâmico de registos */
+    size_t     tamanho;    /**< Número de registos actualmente armazenados  */
+    size_t     capacidade; /**< Capacidade total alocada (slots disponíveis) */
+} ColecaoRegistos;
 
 
 /* =========================================================================
@@ -99,39 +98,39 @@ typedef struct {
  * ========================================================================= */
 
 /**
- * @brief  Inicializa uma ColecaoLeituras vazia com capacidade inicial.
- * @param  col  Apontador para a colecção a inicializar.
+ * @brief  Inicializa uma ColecaoRegistos vazia com capacidade inicial.
+ * @param  colecao  Apontador para a colecção a inicializar.
  * @return 0 em caso de sucesso, -1 se malloc falhar.
  */
-int colecao_inicializar(ColecaoLeituras *col);
+int colecao_inicializar(ColecaoRegistos *colecao);
 
 /**
- * @brief  Adiciona uma leitura à colecção, usando realloc() se necessário.
- * @param  col     Apontador para a colecção destino.
- * @param  leitura Leitura a inserir (copiada por valor).
+ * @brief  Adiciona um registo à colecção, usando realloc() se necessário.
+ * @param  colecao  Apontador para a colecção destino.
+ * @param  registo  Registo a inserir (copiado por valor).
  * @return 0 em caso de sucesso, -1 se realloc falhar.
  */
-int colecao_adicionar(ColecaoLeituras *col, Leitura leitura);
+int colecao_adicionar(ColecaoRegistos *colecao, RegistoAr registo);
 
 /**
  * @brief  Liberta toda a memória dinâmica associada à colecção.
- *         Após a chamada, col->dados é NULL e os contadores são zero.
- * @param  col  Apontador para a colecção a destruir.
+ *         Após a chamada, colecao->dados é NULL e os contadores são zero.
+ * @param  colecao  Apontador para a colecção a destruir.
  */
-void colecao_destruir(ColecaoLeituras *col);
+void colecao_destruir(ColecaoRegistos *colecao);
 
 /**
- * @brief  Classifica o nível de poluição com base no valor de CO.
+ * @brief  Classifica o estado de poluição com base no valor de CO.
  * @param  co_gt  Concentração de CO em mg/m³ (ou VALOR_INVALIDO).
- * @return NivelPoluicao correspondente.
+ * @return EstadoPoluicao correspondente.
  */
-NivelPoluicao classificar_nivel(double co_gt);
+EstadoPoluicao classificar_estado_poluicao(double co_gt);
 
 /**
- * @brief  Converte um NivelPoluicao para uma string descritiva.
- * @param  nivel  Enumerador a converter.
+ * @brief  Converte um EstadoPoluicao para uma string descritiva.
+ * @param  estado  Enumerador a converter.
  * @return Apontador para string constante (não modificar).
  */
-const char *nivel_para_string(NivelPoluicao nivel);
+const char *estado_para_string(EstadoPoluicao estado);
 
 #endif /* DOMINIO_H */

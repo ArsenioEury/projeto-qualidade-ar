@@ -39,18 +39,18 @@ int main(void) {
     SetConsoleCP(CP_UTF8);
 #endif
 
-    /* ---- Inicializar a colecção dinâmica de leituras ---- */
-    ColecaoLeituras col;
-    if (colecao_inicializar(&col) != 0) {
+    /* ---- Inicializar a colecção dinâmica de registos ---- */
+    ColecaoRegistos colecao;
+    if (colecao_inicializar(&colecao) != 0) {
         fprintf(stderr, "[ERRO FATAL] Nao foi possivel inicializar a coleccao.\n");
         return EXIT_FAILURE;
     }
 
     /* ---- Lançar o menu principal ---- */
-    executar_menu(&col);
+    executar_menu(&colecao);
 
     /* ---- Libertar toda a memória dinâmica antes de sair ---- */
-    colecao_destruir(&col);
+    colecao_destruir(&colecao);
 
     return EXIT_SUCCESS;
 }

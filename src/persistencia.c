@@ -56,8 +56,8 @@ static void remover_newline(char *str) {
 /* =========================================================================
  * carregar_csv
  * ========================================================================= */
-int carregar_csv(const char *caminho, ColecaoLeituras *col) {
-    if (caminho == NULL || col == NULL) return -1;
+int carregar_csv(const char *caminho, ColecaoRegistos *colecao) {
+    if (caminho == NULL || colecao == NULL) return -1;
 
     FILE *ficheiro = fopen(caminho, "r");
     if (ficheiro == NULL) {
@@ -108,9 +108,9 @@ int carregar_csv(const char *caminho, ColecaoLeituras *col) {
             normalizar_decimal(tokens[i]);
         }
 
-        /* Preencher a estrutura Leitura */
-        Leitura l;
-        memset(&l, 0, sizeof(Leitura));
+        /* Preencher a estrutura RegistoAr */
+        RegistoAr l;
+        memset(&l, 0, sizeof(RegistoAr));
 
         /* Campo 0: Data — rejeitar linhas sem data válida.
          * As 114 linhas vazias do fim do dataset têm tokens[0] == "".
@@ -167,8 +167,8 @@ int carregar_csv(const char *caminho, ColecaoLeituras *col) {
         /* Campo 14: AH (humidade abs.)  — double */
         sscanf(tokens[14], "%lf", &l.humidade_abs);
 
-        /* Adicionar à colecção (nível classificado dentro de colecao_adicionar) */
-        if (colecao_adicionar(col, l) == 0) {
+        /* Adicionar à colecção (estado classificado dentro de colecao_adicionar) */
+        if (colecao_adicionar(colecao, l) == 0) {
             registos_carregados++;
         }
     }
@@ -180,16 +180,19 @@ int carregar_csv(const char *caminho, ColecaoLeituras *col) {
 /* =========================================================================
  * exportar_relatorio
  * ========================================================================= */
-int exportar_relatorio(const char *caminho,
-                       const ColecaoLeituras *col,
-                       const EstatisticasCO  *stats) {
-    if (caminho == NULL || col == NULL || stats == NULL) return -1;
+int exportar_relatorio(const char               *caminho,
+                       const ColecaoRegistos    *colecao,
+                       TipoSensor                sensor,
+                       const EstatisticasSensor *stats) {
+    if (caminho == NULL || colecao == NULL || stats == NULL) return -1;
 
     FILE *ficheiro = fopen(caminho, "w");
     if (ficheiro == NULL) {
-        fprintf(stderr, "[ERRO] Não foi possível criar o relatório: %s\n", caminho);
+        fprintf(stderr, "[ERRO] Nao foi possivel criar o relatorio: %s\n", caminho);
         return -1;
     }
+
+    const char *nome_sensor = sensor_para_string(sensor);
 
     /* ---- Cabeçalho do relatório ---- */
     time_t agora  = time(NULL);
@@ -198,38 +201,44 @@ int exportar_relatorio(const char *caminho,
 
     fprintf(ficheiro,
             "=================================================================\n"
-            "       RELATÓRIO DE ANÁLISE DE QUALIDADE DO AR — CO(GT)\n"
+            "       RELATORIO DE ANALISE DE QUALIDADE DO AR\n"
             "=================================================================\n"
             "  Gerado em : %s\n"
-            "  Ficheiro  : AirQualityUCI.csv\n"
+            "  Sensor    : %s\n"
             "-----------------------------------------------------------------\n\n",
-            dt_str);
+            dt_str, nome_sensor);
 
     /* ---- Resumo dos dados ---- */
     fprintf(ficheiro,
             "RESUMO DOS DADOS\n"
-            "  Total de registos analisados : %zu\n"
-            "  Registos com CO válido       : %zu\n"
-            "  Registos com CO inválido (-200): %zu\n\n",
-            col->tamanho,
+            "  Total de registos analisados   : %zu\n"
+            "  Registos validos (%-15s): %zu\n"
+            "  Registos invalidos (-200)      : %zu\n\n",
+            colecao->tamanho,
+            nome_sensor,
             stats->n_validos,
-            col->tamanho - stats->n_validos);
+            colecao->tamanho - stats->n_validos);
 
     /* ---- Tabela de estatísticas ---- */
     fprintf(ficheiro,
-            "ESTATÍSTICAS DE CO (mg/m³)\n"
-            "  %-20s : %10.4f\n"
-            "  %-20s : %10.4f\n"
-            "  %-20s : %10.4f\n"
-            "  %-20s : %10.4f\n"
-            "  %-20s : %10.4f\n"
-            "  %-20s : %10.4f\n\n",
-            "Média",          stats->media,
-            "Mediana",        stats->mediana,
-            "Moda",           stats->moda,
-            "Desvio Padrão",  stats->desvio_padrao,
-            "Mínimo",         stats->minimo,
-            "Máximo",         stats->maximo);
+            "ESTATISTICAS DE %s\n"
+            "  %-24s : %10.4f\n"
+            "  %-24s : %10.4f\n"
+            "  %-24s : %10.4f\n"
+            "  %-24s : %10d\n"
+            "  %-24s : %s\n"
+            "  %-24s : %10.4f\n"
+            "  %-24s : %10.4f\n"
+            "  %-24s : %10.4f\n\n",
+            nome_sensor,
+            "Media",                  stats->media,
+            "Mediana",                stats->mediana,
+            "Moda (1 casa decimal)",  stats->moda,
+            "Moda Inteira",           stats->moda_inteira,
+            "Moda Estado Poluicao",   estado_para_string(stats->moda_estado),
+            "Desvio Padrao",          stats->desvio_padrao,
+            "Minimo",                 stats->minimo,
+            "Maximo",                 stats->maximo);
 
     /* ---- Anomalias ---- */
     double limite_inf = stats->media - 2.0 * stats->desvio_padrao;
@@ -237,24 +246,25 @@ int exportar_relatorio(const char *caminho,
     int    n_anomalias = 0;
 
     fprintf(ficheiro,
-            "ANOMALIAS (outliers — regra dos 2σ)\n"
-            "  Limite inferior : %.4f mg/m³\n"
-            "  Limite superior : %.4f mg/m³\n\n"
-            "  %-12s  %-10s  %12s  %s\n"
-            "  %-12s  %-10s  %12s  %s\n",
+            "ANOMALIAS (outliers -- regra dos 2*sigma)\n"
+            "  Limite inferior : %.4f\n"
+            "  Limite superior : %.4f\n\n"
+            "  %-12s  %-10s  %-16s  %s\n"
+            "  %-12s  %-10s  %-16s  %s\n",
             limite_inf, limite_sup,
-            "Data", "Hora", "CO (mg/m³)", "Classificação",
-            "------------", "----------", "------------", "-------------");
+            "Data", "Hora", nome_sensor, "Estado (CO)",
+            "------------", "----------", "----------------", "-------------");
 
-    for (size_t i = 0; i < col->tamanho; i++) {
-        const Leitura *l = &col->dados[i];
-        if (l->co_gt <= VALOR_INVALIDO) continue;
+    for (size_t i = 0; i < colecao->tamanho; i++) {
+        const RegistoAr *r = &colecao->dados[i];
+        double val = obter_valor_sensor(r, sensor);
+        if (val <= VALOR_INVALIDO) continue;
 
-        if (l->co_gt < limite_inf || l->co_gt > limite_sup) {
+        if (val < limite_inf || val > limite_sup) {
             fprintf(ficheiro,
-                    "  %-12s  %-10s  %12.4f  %s\n",
-                    l->data, l->hora, l->co_gt,
-                    nivel_para_string(l->nivel));
+                    "  %-12s  %-10s  %16.4f  %s\n",
+                    r->data, r->hora, val,
+                    estado_para_string(r->estado));
             n_anomalias++;
         }
     }
@@ -267,7 +277,7 @@ int exportar_relatorio(const char *caminho,
     fprintf(ficheiro,
             "\n  Total de anomalias : %d\n"
             "\n=================================================================\n"
-            "                        FIM DO RELATÓRIO\n"
+            "                        FIM DO RELATORIO\n"
             "=================================================================\n",
             n_anomalias);
 
