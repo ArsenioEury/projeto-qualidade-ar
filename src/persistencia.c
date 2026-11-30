@@ -127,45 +127,15 @@ int carregar_csv(const char *caminho, ColecaoRegistos *colecao) {
         strncpy(l.hora, tokens[1], TAM_HORA - 1);
         l.hora[TAM_HORA - 1] = '\0';
 
-        /* Campos numéricos — sscanf devolve 0 se o campo estiver vazio */
+        /* Campos numéricos essenciais — sscanf devolve 0 se o campo estiver vazio */
         /* Campo  2: CO(GT)       — double */
         sscanf(tokens[2],  "%lf", &l.co_gt);
-
-        /* Campo  3: PT08.S1(CO)  — int */
-        sscanf(tokens[3],  "%d",  &l.pt08_s1_co);
-
-        /* Campo  4: NMHC(GT)     — int */
-        sscanf(tokens[4],  "%d",  &l.nmhc_gt);
-
-        /* Campo  5: C6H6(GT)     — double */
-        sscanf(tokens[5],  "%lf", &l.c6h6_gt);
-
-        /* Campo  6: PT08.S2(NMHC)— int */
-        sscanf(tokens[6],  "%d",  &l.pt08_s2_nmhc);
 
         /* Campo  7: NOx(GT)      — double */
         sscanf(tokens[7],  "%lf", &l.nox_gt);
 
-        /* Campo  8: PT08.S3(NOx) — int */
-        sscanf(tokens[8],  "%d",  &l.pt08_s3_nox);
-
-        /* Campo  9: NO2(GT)      — double */
-        sscanf(tokens[9],  "%lf", &l.no2_gt);
-
-        /* Campo 10: PT08.S4(NO2) — int */
-        sscanf(tokens[10], "%d",  &l.pt08_s4_no2);
-
-        /* Campo 11: PT08.S5(O3)  — int */
-        sscanf(tokens[11], "%d",  &l.pt08_s5_o3);
-
-        /* Campo 12: T (temperatura)     — double */
+        /* Campo 12: T (temperatura) — double */
         sscanf(tokens[12], "%lf", &l.temperatura);
-
-        /* Campo 13: RH (humidade rel.)  — double */
-        sscanf(tokens[13], "%lf", &l.humidade_rel);
-
-        /* Campo 14: AH (humidade abs.)  — double */
-        sscanf(tokens[14], "%lf", &l.humidade_abs);
 
         /* Adicionar à colecção (estado classificado dentro de colecao_adicionar) */
         if (colecao_adicionar(colecao, l) == 0) {

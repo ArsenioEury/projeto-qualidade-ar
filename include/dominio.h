@@ -52,33 +52,15 @@ typedef enum {
 
 /* =========================================================================
  * Estrutura: RegistoAr
- * Representa uma linha do dataset — uma medição horária de um sensor.
+ * Representa uma linha do dataset — apenas os campos essenciais para análise.
  * ========================================================================= */
 typedef struct {
-    char   data[TAM_DATA];   /**< Data da medição  (ex.: "10/03/2004")     */
-    char   hora[TAM_HORA];   /**< Hora da medição  (ex.: "18.00.00")       */
-
-    /* --- Sensores de referência analítica (GT = Ground Truth) --- */
-    double co_gt;            /**< CO concentração real [mg/m³] (pode ser -200) */
-    double c6h6_gt;          /**< Benzeno real [µg/m³]                     */
-    double nox_gt;           /**< NOx real [ppb]                           */
-    double no2_gt;           /**< NO2 real [µg/m³]                         */
-
-    /* --- Respostas dos sensores electroquímicos (PT08.Sx) --- */
-    int    pt08_s1_co;       /**< Sensor S1 — resposta ao CO               */
-    int    pt08_s2_nmhc;     /**< Sensor S2 — resposta ao NMHC             */
-    int    pt08_s3_nox;      /**< Sensor S3 — resposta ao NOx              */
-    int    pt08_s4_no2;      /**< Sensor S4 — resposta ao NO2              */
-    int    pt08_s5_o3;       /**< Sensor S5 — resposta ao O3               */
-
-    /* --- Variáveis ambientais --- */
-    int    nmhc_gt;          /**< NMHC total real [µg/m³] (frequentemente -200) */
-    double temperatura;      /**< Temperatura [°C]                         */
-    double humidade_rel;     /**< Humidade relativa [%]                    */
-    double humidade_abs;     /**< Humidade absoluta [g/m³]                 */
-
-    /* --- Classificação derivada --- */
-    EstadoPoluicao estado;   /**< Estado de poluição calculado             */
+    char           data[TAM_DATA]; /**< Data da medição  (ex.: "10/03/2004")       */
+    char           hora[TAM_HORA]; /**< Hora da medição  (ex.: "18.00.00")         */
+    double         co_gt;          /**< CO concentração real [mg/m³] (ou -200)     */
+    double         nox_gt;         /**< NOx concentração real [ppb]  (ou -200)     */
+    double         temperatura;    /**< Temperatura [°C]             (ou -200)     */
+    EstadoPoluicao estado;         /**< Estado de poluição calculado (via CO)      */
 } RegistoAr;
 
 

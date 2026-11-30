@@ -163,18 +163,15 @@ int mostrar_menu_principal(const ColecaoRegistos *colecao) {
     printf("  ANALISE DE DADOS DE QUALIDADE DO AR (Registos: %zu / Cap: %zu)\n",
            n_reg, cap);
     imprimir_linha();
-    printf("\n");
-    printf("  MENU PRINCIPAL\n");
-    imprimir_sublinha();
     printf("  1. Carregar dataset do ficheiro CSV\n");
-    printf("  2. Mostrar estatisticas gerais\n");
-    printf("  3. Detectar e listar anomalias (outliers)\n");
-    printf("  4. Exportar relatorio de anomalias\n");
-    printf("  5. Adicionar nova leitura manualmente\n");
+    printf("  2. Mostrar estatisticas gerais (Media, Mediana, Moda, Desvio Padrao)\n");
+    printf("  3. Detetar e listar anomalias (Outliers)\n");
+    printf("  4. Exportar relatorio de anomalias para um novo ficheiro\n");
+    printf("  5. Adicionar nova leitura de dados\n");
     printf("  0. Sair\n");
     imprimir_sublinha();
 
-    return ler_inteiro("  Opcao: ", 0, 5);
+    return ler_inteiro("  Escolha uma opcao: ", 0, 5);
 }
 
 /* =========================================================================
@@ -419,24 +416,10 @@ void menu_adicionar_leitura(ColecaoRegistos *colecao) {
     strncpy(r.hora, buffer, TAM_HORA - 1);
     r.hora[TAM_HORA - 1] = '\0';
 
-    /* ---- Sensores de referência ---- */
-    r.co_gt       = ler_double("  CO(GT)  [mg/m3, -200 se invalido] : ");
-    r.c6h6_gt     = ler_double("  C6H6(GT) [ug/m3]                  : ");
-    r.nox_gt      = ler_double("  NOx(GT) [ppb]                     : ");
-    r.no2_gt      = ler_double("  NO2(GT) [ug/m3]                   : ");
-
-    /* ---- Sensores electroquímicos ---- */
-    r.pt08_s1_co   = ler_inteiro("  PT08.S1 (CO sensor)               : ", -200, 9999);
-    r.pt08_s2_nmhc = ler_inteiro("  PT08.S2 (NMHC sensor)             : ", -200, 9999);
-    r.pt08_s3_nox  = ler_inteiro("  PT08.S3 (NOx sensor)              : ", -200, 9999);
-    r.pt08_s4_no2  = ler_inteiro("  PT08.S4 (NO2 sensor)              : ", -200, 9999);
-    r.pt08_s5_o3   = ler_inteiro("  PT08.S5 (O3 sensor)               : ", -200, 9999);
-
-    /* ---- Variáveis ambientais ---- */
-    r.nmhc_gt      = ler_inteiro("  NMHC(GT) [ug/m3, -200 se invalido]: ", -200, 9999);
-    r.temperatura  = ler_double("  Temperatura [graus C]              : ");
-    r.humidade_rel = ler_double("  Humidade relativa [%]              : ");
-    r.humidade_abs = ler_double("  Humidade absoluta [g/m3]           : ");
+    /* ---- Sensores essenciais ---- */
+    r.co_gt       = ler_double("  CO(GT)      [mg/m3, -200 se invalido] : ");
+    r.nox_gt      = ler_double("  NOx(GT)     [ppb,   -200 se invalido] : ");
+    r.temperatura = ler_double("  Temperatura [C,     -200 se invalido] : ");
 
     /* Adicionar à colecção */
     if (colecao_adicionar(colecao, r) == 0) {
